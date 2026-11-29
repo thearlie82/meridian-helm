@@ -18,3 +18,29 @@ spec:
     termination: edge
     insecureEdgeTerminationPolicy: Redirect
 {{- end }}
+{{- if .Values.weblink.enabled }}
+---
+# Zebra WebLink printers: passthrough, so the client certificate reaches the
+# api pod's own TLS listener. No certificate is attached to this Route.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "api.fullname" . }}-weblink
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "api.labels" . | nindent 4 }}
+  {{- with .Values.weblink.route.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  host: {{ required "api.weblink.route.host must be set" .Values.weblink.route.host }}
+  to:
+    kind: Service
+    name: {{ include "api.fullname" . }}
+  port:
+    targetPort: weblink
+  tls:
+    termination: passthrough
+    insecureEdgeTerminationPolicy: None
+{{- end }}

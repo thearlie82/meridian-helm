@@ -99,6 +99,10 @@ api:
   keys:
     openbaoAddr: http://openbao.openbao.svc:8200
     openbaoRole: meridian-keys
+  # Zebra WebLink label printers: passthrough Route + 8443 listener + TLS
+  # Secret mount (README "Zebra WebLink label printers"; api subchart values).
+  weblink:
+    enabled: false
   # The API is exposed directly for external automation (complete API surface).
   route:
     enabled: true

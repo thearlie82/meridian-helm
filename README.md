@@ -116,6 +116,42 @@ api:
 
 When it's off, the commerce endpoints that need Shopify answer 503 `COMMERCE_UNCONFIGURED`. The rest of Meridian is unaffected.
 
+## Zebra WebLink label printers (`api.weblink`)
+
+```yaml
+api:
+  weblink:
+    enabled: false                          # default; nothing renders while off
+    port: 8443                              # pod listener + Service port
+    route:
+      host: weblink.apps.cluster.adt.network
+      annotations:
+        haproxy.router.openshift.io/balance: source   # a printer's channels stay on one pod
+    tlsSecret: meridian-weblink-tls         # out-of-band: tls.crt, tls.key, ca.crt
+    mountPath: /etc/meridian/weblink
+    publicUrl: ""                           # empty = https://<route.host>
+    required: false                         # true = config problem fails api startup
+```
+
+Label printers dial out to a WebSocket on the api's own TLS listener and
+authenticate with client certificates, so TLS ends in the pod (Meridian
+DEPLOY.md 21-22). When enabled the chart adds a `weblink` container port and
+Service port, a **passthrough** Route `meridian-api-weblink` (no certificate on
+the Route), the TLS Secret mounted read-only at `mountPath`, and:
+
+| Env | Value |
+| --- | --- |
+| `MERIDIAN_WEBLINK_ADDR` | `0.0.0.0:<weblink.port>` |
+| `MERIDIAN_WEBLINK_TLS_CERT` | `<mountPath>/tls.crt` (server leaf, then any intermediates) |
+| `MERIDIAN_WEBLINK_TLS_KEY` | `<mountPath>/tls.key` |
+| `MERIDIAN_WEBLINK_CLIENT_CA` | `<mountPath>/ca.crt` (only the CA that issues printer certificates) |
+| `MERIDIAN_WEBLINK_PUBLIC_URL` | `weblink.publicUrl`, default `https://<route.host>` |
+| `MERIDIAN_WEBLINK_REQUIRED` | `1`, only when `weblink.required` |
+
+The Secret is created out-of-band and never committed. The api reads it once
+at startup: after rotating it, `oc rollout restart deployment/meridian-api`.
+Rollback: set `enabled: false` (the Route, port and mount go away).
+
 ## XJTAG package pull from Quay (`api.xjtag`)
 
 ```yaml

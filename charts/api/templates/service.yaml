@@ -12,5 +12,12 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- if .Values.weblink.enabled }}
+    # Zebra WebLink (TLS ends in the pod; the passthrough Route targets this).
+    - port: {{ .Values.weblink.port }}
+      targetPort: weblink
+      protocol: TCP
+      name: weblink
+    {{- end }}
   selector:
     {{- include "api.selectorLabels" . | nindent 4 }}

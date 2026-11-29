@@ -55,6 +55,11 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            {{- if .Values.weblink.enabled }}
+            - name: weblink
+              containerPort: {{ .Values.weblink.port }}
+              protocol: TCP
+            {{- end }}
           env:
             # Postgres connection string, published by the CNPG operator.
             - name: DATABASE_URL
@@ -190,6 +195,26 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- with .Values.weblink }}
+            {{- if .enabled }}
+            # Zebra WebLink listener (Meridian DEPLOY.md 22): server leaf, key
+            # and the printer-issuing client CA from the mounted TLS Secret.
+            - name: MERIDIAN_WEBLINK_ADDR
+              value: "0.0.0.0:{{ .port }}"
+            - name: MERIDIAN_WEBLINK_TLS_CERT
+              value: "{{ .mountPath }}/tls.crt"
+            - name: MERIDIAN_WEBLINK_TLS_KEY
+              value: "{{ .mountPath }}/tls.key"
+            - name: MERIDIAN_WEBLINK_CLIENT_CA
+              value: "{{ .mountPath }}/ca.crt"
+            - name: MERIDIAN_WEBLINK_PUBLIC_URL
+              value: {{ .publicUrl | default (printf "https://%s" .route.host) | quote }}
+            {{- if .required }}
+            - name: MERIDIAN_WEBLINK_REQUIRED
+              value: "1"
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.trustedCa.enabled }}
             # The cluster's trusted CA bundle (ADT internal CA), for fetching the
             # GHES OIDC JWKS behind it.
@@ -270,7 +295,7 @@ spec:
               drop: ["ALL"]
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if or .Values.persistence.enabled $openbaoToken .Values.trustedCa.enabled }}
+          {{- if or .Values.persistence.enabled $openbaoToken .Values.trustedCa.enabled .Values.weblink.enabled }}
           {{- if .Values.persistence.enabled }}
           # The root filesystem is read-only; uploaded engineering files live
           # on this volume instead.
@@ -298,8 +323,15 @@ spec:
               mountPath: /etc/meridian/trusted-ca
               readOnly: true
             {{- end }}
+            {{- if .Values.weblink.enabled }}
+            # WebLink server leaf + key + printer client CA (read at startup:
+            # rotating the Secret needs a pod restart).
+            - name: weblink-tls
+              mountPath: {{ .Values.weblink.mountPath }}
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if or .Values.persistence.enabled $openbaoToken .Values.trustedCa.enabled }}
+      {{- if or .Values.persistence.enabled $openbaoToken .Values.trustedCa.enabled .Values.weblink.enabled }}
       volumes:
         {{- if .Values.persistence.enabled }}
         - name: engineering-files
@@ -333,5 +365,17 @@ spec:
             items:
               - key: ca-bundle.crt
                 path: ca-bundle.crt
+        {{- end }}
+        {{- if .Values.weblink.enabled }}
+        - name: weblink-tls
+          secret:
+            secretName: {{ .Values.weblink.tlsSecret }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+              - key: ca.crt
+                path: ca.crt
         {{- end }}
       {{- end }}
