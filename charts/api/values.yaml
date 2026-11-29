@@ -189,3 +189,30 @@ commerce:
 # get 401. OpenShift only: relies on config.openshift.io/inject-trusted-cabundle.
 trustedCa:
   enabled: false
+
+# Zebra WebLink label printers (Meridian DEPLOY.md 21-22). The printers dial
+# OUT to a WebSocket on the api's own TLS listener (8443) and authenticate with
+# client certificates, so TLS must end in the pod: a passthrough Route to the
+# Service's weblink port. The TLS Secret is created out-of-band (never
+# committed) and holds tls.crt (the server leaf, then any intermediates),
+# tls.key and ca.crt (ONLY the CA that issues printer client certificates).
+# The listener serves nothing but /weblink/v1/{tenant}/{legal_entity}. Off by
+# default; while disabled nothing below renders.
+weblink:
+  enabled: false
+  # The listener inside the pod (MERIDIAN_WEBLINK_ADDR = 0.0.0.0:<port>) and
+  # the Service port the Route targets.
+  port: 8443
+  route:
+    host: weblink.apps.cluster.adt.network
+    # A printer's main, raw and config channels must reach the same pod.
+    annotations:
+      haproxy.router.openshift.io/balance: source
+  tlsSecret: meridian-weblink-tls
+  mountPath: /etc/meridian/weblink
+  # MERIDIAN_WEBLINK_PUBLIC_URL (shown on the printer page); empty =
+  # https://<route.host>.
+  publicUrl: ""
+  # MERIDIAN_WEBLINK_REQUIRED=1: a WebLink configuration problem fails api
+  # startup instead of only logging an error.
+  required: false
